@@ -1642,7 +1642,7 @@ namespace GitSourceControlUtils
 				Params.Add(TEXT("--local"));
 
 				Results.Reset();
-				bResult = FGitSourceControlModule::Get().GetLockProvider()->GetLockedFiles(
+				bResult &= FGitSourceControlModule::Get().GetLockProvider()->GetLockedFiles(
 					InRepositoryRoot,
 					FGitFileLockOpParams {GitBinaryFallback, Params, false,
 										  FGitSourceControlModule::GetEmptyStringArray()},

@@ -81,6 +81,9 @@ void FGitSourceControlModule::StartupModule()
 	// load our settings
 	GitSourceControlSettings.LoadSettings();
 
+	// Create the lock provider before anything can initialise the revision control provider, which queries it.
+	UpdateLockProviderInstance();
+
 	// If configured, do a check if the current user has permissions to access a specified repository. Exit with a fatal
 	// error if that is the case.
 	FString RequiredRepositoryAccessURL, RequiredRepositoryAccessBranchName;
@@ -150,8 +153,6 @@ void FGitSourceControlModule::StartupModule()
 	CBAssetMenuExtenderDelegates.Add(FContentBrowserMenuExtender_SelectedAssets::CreateRaw(
 		this, &FGitSourceControlModule::OnExtendContentBrowserAssetSelectionMenu));
 	CbdHandle_OnExtendAssetSelectionMenu = CBAssetMenuExtenderDelegates.Last().GetHandle();
-
-	UpdateLockProviderInstance();
 }
 
 void FGitSourceControlModule::UpdateLockProviderInstance()

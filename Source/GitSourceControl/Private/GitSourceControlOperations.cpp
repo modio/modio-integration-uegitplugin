@@ -163,6 +163,12 @@ bool FGitCheckOutWorker::Execute(FGitSourceControlCommand& InCommand)
 							  LockableRelativeFiles},
 		LockedRelativeFiles, InCommand.ResultInfo.InfoMessages, InCommand.ResultInfo.ErrorMessages);
 	InCommand.bCommandSuccessful = bSuccess;
+	if (!bSuccess)
+	{
+		// Some files are held by someone else. Expire the lock cache so the next status update fetches the
+		// current holders instead of showing those files as free for up to the cache lifetime.
+		FGitLockedFilesCache::LastUpdated = FDateTime::MinValue();
+	}
 	const FString& LockUser = FGitSourceControlModule::Get().GetProvider().GetLockUser();
 
 	// Mark exactly the files the provider locked, not the whole selection

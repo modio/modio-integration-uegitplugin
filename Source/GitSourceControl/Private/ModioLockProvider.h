@@ -28,7 +28,7 @@ class UModioLockProvider : public UGitLockProviderBase
 	TUnion<FString, int32> PerformHttpRequest(TSharedRef<class IHttpRequest, ESPMode::ThreadSafe> Request);
 
 	TSharedPtr<FJsonObject> GetResponseAsJsonObject(const FString& ResponseString);
-	TArray<TSharedPtr<FJsonValue>> GetResponseAsJsonArray(const FString& ResponseString);
+	bool GetResponseAsJsonArray(const FString& ResponseString, TArray<TSharedPtr<FJsonValue>>& OutArray);
 
 	bool RunBatchLockOperation(const FString& Endpoint, bool bLocking, const FGitFileLockOpParams& Params,
 							   TArray<FString>& OutSucceededFiles, TArray<FString>& OutResults,

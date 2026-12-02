@@ -87,7 +87,9 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> UModioLockProvider::GetLocksReques
 	FHttpModule& HttpModule = FHttpModule::Get();
 
 	TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = HttpModule.CreateRequest();
-	FString RequestURL = ServerAddress + ModioLockProviderConstants::LocksEndpoint;
+	FString RequestURL = FString::Printf(TEXT("%s%s?projectName=%s"), *ServerAddress,
+										 ModioLockProviderConstants::LocksEndpoint,
+										 *FGenericPlatformHttp::UrlEncode(GetLockProjectName()));
 	Request->SetVerb(TEXT("GET"));
 	Request->SetURL(RequestURL);
 	Request->SetTimeout(ModioLockProviderConstants::RequestTimeoutSeconds);
@@ -201,18 +203,11 @@ TSharedPtr<FJsonObject> UModioLockProvider::GetResponseAsJsonObject(const FStrin
 	}
 }
 
-TArray<TSharedPtr<FJsonValue>> UModioLockProvider::GetResponseAsJsonArray(const FString& ResponseString)
+bool UModioLockProvider::GetResponseAsJsonArray(const FString& ResponseString,
+											   TArray<TSharedPtr<FJsonValue>>& OutArray)
 {
 	TSharedPtr<FJsonStringReader> TopLevelJson = FJsonStringReader::Create(ResponseString);
-	TArray<TSharedPtr<FJsonValue>> ParsedResponse;
-	if (!FJsonSerializer::Deserialize<TCHAR>(*TopLevelJson, ParsedResponse, FJsonSerializer::EFlags::None))
-	{
-		return {};
-	}
-	else
-	{
-		return ParsedResponse;
-	}
+	return FJsonSerializer::Deserialize<TCHAR>(*TopLevelJson, OutArray, FJsonSerializer::EFlags::None);
 }
 
 void UModioLockProvider::YieldThread()
@@ -243,18 +238,35 @@ bool UModioLockProvider::RunLFSCommand(const FString& InCommand, const FString& 
 bool UModioLockProvider::GetLockedFiles(const FString& InRepositoryRoot, const FGitFileLockOpParams& Params,
 										TArray<FString>& OutResults, TArray<FString>& OutErrorMessages)
 {
+	if (Params.CustomParams.Num() > 0)
+	{
+		return false;
+	}
+
 	auto Result = PerformHttpRequest(GetLocksRequest());
 	if (Result.GetCurrentSubtypeIndex() == 0)
 	{
-		TArray<TSharedPtr<FJsonValue>> ResponseJSON = GetResponseAsJsonArray(Result.GetSubtype<FString>());
-
-		for (const auto& Element : ResponseJSON)
+		TArray<TSharedPtr<FJsonValue>> ResponseJSON;
+		if (!GetResponseAsJsonArray(Result.GetSubtype<FString>(), ResponseJSON))
 		{
-			const TSharedPtr<FJsonObject>& ElementAsObject = Element->AsObject();
-			OutResults.Add(FString::Format(TEXT("{0}\t{1}\t{2}"), {ElementAsObject->GetStringField("assetPath"),
-																   ElementAsObject->GetStringField("username"),
-																   ElementAsObject->GetStringField("id")}));
-			// deserialize here
+			OutErrorMessages.Add(TEXT("Could not parse the file lock list returned by the lock server"));
+			return false;
+		}
+
+		for (const TSharedPtr<FJsonValue>& Element : ResponseJSON)
+		{
+			const TSharedPtr<FJsonObject>* ElementAsObject = nullptr;
+			FString AssetPath;
+			if (!Element.IsValid() || !Element->TryGetObject(ElementAsObject) ||
+				!(*ElementAsObject)->TryGetStringField(TEXT("assetPath"), AssetPath) || AssetPath.IsEmpty())
+			{
+				continue;
+			}
+			FString Username;
+			FString Id;
+			(*ElementAsObject)->TryGetStringField(TEXT("username"), Username);
+			(*ElementAsObject)->TryGetStringField(TEXT("id"), Id);
+			OutResults.Add(FString::Format(TEXT("{0}\t{1}\t{2}"), {AssetPath, Username, Id}));
 		}
 		return true;
 	}
